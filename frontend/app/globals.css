@@ -1,0 +1,16 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color: #1E2428;
+  background: #F1EBDD;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #F1EBDD;
+  color: #1E2428;
+  font-family: Arial, Helvetica, sans-serif;
+}

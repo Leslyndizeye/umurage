@@ -20,6 +20,11 @@ out/
 .env
 .env.*
 !.env.example
+npm-debug.log*
+.playwright/
+test-results/
+playwright-report/
+.tsupgrader/
 
 # Local storage and generated files
 backend/storage/

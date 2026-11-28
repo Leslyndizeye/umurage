@@ -12,7 +12,7 @@ UMURAGE/
 │   ├── copilot-instructions.md
 │   └── prompts/
 │       └── umurage-master.prompt.md
-├── frontend/          # Next.js application (later phase)
+├── frontend/          # Next.js application
 ├── backend/           # FastAPI application (later phase)
 ├── infrastructure/    # Deployment configuration
 ├── docs/
@@ -87,4 +87,26 @@ Run tests:
 
 ```powershell
 .venv\Scripts\python.exe -m pytest -q
+```
+
+## Phase 1 frontend
+
+Install dependencies and run the development server from `frontend/`:
+
+```powershell
+cd frontend
+pnpm install --frozen-lockfile
+Copy-Item .env.example .env.local
+pnpm dev
+```
+
+The frontend runs at `http://localhost:3000` and expects the FastAPI backend at
+`http://localhost:8000`.
+
+Run the frontend type check, production build, and Playwright tests:
+
+```powershell
+pnpm exec tsc --noEmit
+pnpm build
+pnpm test:e2e
 ```
