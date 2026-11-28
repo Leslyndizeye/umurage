@@ -57,3 +57,34 @@ docker compose down -v
 Read [.github/copilot-instructions.md](.github/copilot-instructions.md) and [.github/prompts/umurage-master.prompt.md](.github/prompts/umurage-master.prompt.md) before development.
 
 Do not add business logic until each approved phase begins.
+
+## Phase 1 backend
+
+Create the backend environment:
+
+```powershell
+cd backend
+py -m venv .venv
+.venv\Scripts\python.exe -m pip install -e ".[test]"
+Copy-Item .env.example .env
+```
+
+Start PostgreSQL from the repository root:
+
+```powershell
+docker compose up -d
+```
+
+Apply migrations and seed fictional Phase 1 users:
+
+```powershell
+cd backend
+.venv\Scripts\python.exe -m alembic upgrade head
+.venv\Scripts\python.exe -m app.seeds.phase1
+```
+
+Run tests:
+
+```powershell
+.venv\Scripts\python.exe -m pytest -q
+```

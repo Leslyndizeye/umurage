@@ -11,6 +11,7 @@ UMURAGE is a prototype. The entries below identify information that has not been
 | ASM-003 | The five-stage approval workflow is fixed for prototype implementation. | Proposed | Confirmed approval policy |
 | ASM-004 | Local filesystem storage is suitable for development only. | Proposed | Approved production storage configuration |
 | ASM-005 | Prototype signing labels are not legally valid electronic signatures. | Confirmed for prototype | Official signing and correspondence policy |
+| ASM-006 | No official RRA department list or employee directory was provided. | Open | Official department catalogue and employee directory |
 
 ## Sample data policy
 

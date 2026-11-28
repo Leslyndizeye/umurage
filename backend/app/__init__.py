@@ -1,0 +1,1 @@
+"""UMURAGE backend application."""
