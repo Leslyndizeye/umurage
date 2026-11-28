@@ -25,6 +25,7 @@ npm-debug.log*
 test-results/
 playwright-report/
 .tsupgrader/
+*.tsbuildinfo
 
 # Local storage and generated files
 backend/storage/
