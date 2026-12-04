@@ -34,10 +34,10 @@ export function AppShell({ user, children, variant = "dashboard" }: { user: Auth
       <aside className={`${menuOpen ? "block z-30" : "hidden"} app-sidebar ${variant === "dashboard" ? "app-sidebar-dashboard" : ""} relative shrink-0 text-white md:flex md:flex-col`}>
         <Link href="/dashboard" onClick={() => setMenuOpen(false)} className={`sidebar-brand ${variant === "dashboard" ? "sidebar-brand-dashboard" : ""}`} aria-label="UMURAGE home">
           {variant === "dashboard" ? <>
-          <span className="sidebar-logo-surface dashboard-logo-surface"><Image src={rraLogo} alt="Rwanda Revenue Authority" priority className="h-auto w-full object-contain" /></span>
+          <span className="sidebar-logo-surface dashboard-logo-surface"><Image src={rraLogo} alt="Rwanda Revenue Authority" priority unoptimized className="h-auto w-full object-contain" /></span>
           <span className="sidebar-brand-caption dashboard-brand-caption"><span className="font-semibold tracking-[.07em]">UMURAGE</span><span>Legal workspace</span></span>
           </> : <>
-          <span className="sidebar-logo-surface"><Image src={rraLogo} alt="Rwanda Revenue Authority" priority className="h-auto w-full object-contain" /></span>
+          <span className="sidebar-logo-surface"><Image src={rraLogo} alt="Rwanda Revenue Authority" priority unoptimized className="h-auto w-full object-contain" /></span>
           <span className="sidebar-brand-caption"><span className="font-semibold tracking-[.07em]">UMURAGE</span><span className="px-1.5 text-white/30">·</span>Legal workspace</span>
           </>}</Link>
 

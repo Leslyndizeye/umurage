@@ -27,6 +27,10 @@ test("dashboard presents only the permission-scoped overview returned by the API
   }));
 
   await page.goto("/dashboard");
+  const logo = page.getByRole("img", { name: "Rwanda Revenue Authority" });
+  await expect(logo).toBeVisible();
+  await expect(logo).not.toHaveAttribute("src", /\/_next\/image/);
+  await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   await expect(page.getByRole("heading", { name: /My Recent Cases/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "UM-2026-001" })).toBeVisible();
   await expect(page.getByText("Assigned to me")).toBeVisible();
