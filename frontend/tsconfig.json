@@ -1,0 +1,57 @@
+{
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": false,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "incremental": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": [
+        "./*"
+      ]
+    },
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ]
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    ".next-case-clean3038/types/**/*.ts",
+    ".next-case-clean3039/types/**/*.ts",
+    ".next-case-final/types/**/*.ts",
+    ".next-case-final2/types/**/*.ts",
+    ".next-case-finish/types/**/*.ts",
+    ".next-dev-3000/types/**/*.ts",
+    ".next-dev/types/**/*.ts",
+    ".next-e2e-case-3020/types/**/*.ts",
+    ".next-final-audit/types/**/*.ts",
+    ".next/types/**/*.ts",
+    "next-env.d.ts",
+  ],
+  "exclude": [
+    "node_modules",
+    ".next-review",
+    ".next-edge-refresh",
+    ".next-ink-review",
+    ".next-case-catalogue",
+    ".next-case-e2e",
+    ".next-final-catalogue",
+    ".next-release-check"
+  ]
+}

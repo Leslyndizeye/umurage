@@ -1,0 +1,52 @@
+# Dependencies
+node_modules/
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Next.js
+.next/
+out/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+npm-debug.log*
+.playwright/
+test-results/
+playwright-report/
+.tsupgrader/
+*.tsbuildinfo
+
+# Local storage and generated files
+backend/storage/
+backend/private_uploads/
+uploads/
+*.log
+/.pnpm-store/
+/umurage_legal_corpus/
+/umurage_rwanda_tax_laws.zip
+/py.py
+/docs/legal-library-classification-audit-2026-12-03.md
+frontend/py.py
+frontend/.next-*/
+frontend/screenshots/
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Docker
+*.pid
+.neon
