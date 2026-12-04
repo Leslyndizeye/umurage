@@ -12,6 +12,11 @@ UMURAGE is a prototype. The entries below identify information that has not been
 | ASM-004 | Local filesystem storage is suitable for development only. | Proposed | Approved production storage configuration |
 | ASM-005 | Prototype signing labels are not legally valid electronic signatures. | Confirmed for prototype | Official signing and correspondence policy |
 | ASM-006 | No official RRA department list or employee directory was provided. | Open | Official department catalogue and employee directory |
+| ASM-007 | `ADMIN` is a sample application-administration role for prototype user and department access only; it is not an approval-workflow stage. | Proposed | Confirmed application administration policy |
+| ASM-008 | Case references use the provisional format `UM-YYYYMMDD-XXXXXXXX`; the backend generates the random suffix and the database enforces uniqueness. | Prototype only | Official case-reference format |
+| ASM-009 | Request types and tax classifications labelled `SAMPLE` are placeholders and must be replaced with approved catalogues before operational use. | Open | Approved legal request and tax catalogues |
+| ASM-010 | Case visibility is limited to the registrar, assigned Legal Officer and assigned Supervisor. | Prototype policy | Approved case access and escalation policy |
+| ASM-011 | Supporting files use private local filesystem storage for development. Files are not stored in the public web directory and do not have public URLs. | Development only | Managed encrypted object storage, backup, retention and malware scanning |
 
 ## Sample data policy
 

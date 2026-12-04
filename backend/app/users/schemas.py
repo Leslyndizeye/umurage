@@ -6,10 +6,8 @@ from pydantic import BaseModel, Field, field_validator
 class UserCreate(BaseModel):
     email: str = Field(min_length=3, max_length=320)
     full_name: str = Field(min_length=2, max_length=200)
-    password: str = Field(min_length=12, max_length=128)
     role: str = Field(min_length=1, max_length=50)
     department_id: uuid.UUID | None = None
-    is_sample: bool = True
 
     @field_validator("email")
     @classmethod
@@ -33,3 +31,36 @@ class UserResponse(BaseModel):
     is_sample: bool
 
     model_config = {"from_attributes": True}
+
+
+class UserAdminResponse(UserResponse):
+    invitation_pending: bool = False
+
+
+class UserUpdate(BaseModel):
+    email: str | None = Field(default=None, min_length=3, max_length=320)
+    full_name: str | None = Field(default=None, min_length=2, max_length=200)
+    role: str | None = Field(default=None, min_length=1, max_length=50)
+    department_id: uuid.UUID | None = None
+    is_active: bool | None = None
+    reason: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("email")
+    @classmethod
+    def validate_optional_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        value = value.strip().lower()
+        if value.count("@") != 1 or "." not in value.rsplit("@", 1)[-1]:
+            raise ValueError("Invalid email address")
+        return value
+
+
+class InvitationAccept(BaseModel):
+    token: str = Field(min_length=32, max_length=512)
+    password: str = Field(min_length=12, max_length=128)
+
+
+class InvitationResponse(UserAdminResponse):
+    invitation_url: str
+    email_delivery: str

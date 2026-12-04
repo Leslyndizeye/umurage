@@ -7,11 +7,17 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app.config import settings
 from app.database import Base
+from app.authentication import models as authentication_models
 from app.users import models as user_models
 from app.departments import models as department_models
+from app.cases import models as case_models
+from app.legal_library import models as legal_library_models
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
+config.set_main_option(
+    "sqlalchemy.url",
+    settings.migration_database_url.replace("%", "%%"),
+)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

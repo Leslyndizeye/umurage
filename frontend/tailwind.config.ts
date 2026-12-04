@@ -9,12 +9,21 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        ink: "#1E2428",
+        ink: "#17191c",
         sand: "#F1EBDD",
         blue: "#246BFD",
-        green: "#287A58",
+        mist: "#f2f2f3",
+        fog: "#fafafb",
+        slate: "#777b86",
+        peach: "#fbe1d1",
+        sienna: "#5d2a1a",
         white: "#FFFFFF",
       },
+      fontFamily: {
+        sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+        serif: ["Playfair Display", "Georgia", "serif"],
+      },
+      borderRadius: { "4xl": "24px" },
     },
   },
   plugins: [],

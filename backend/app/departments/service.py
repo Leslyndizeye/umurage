@@ -12,7 +12,7 @@ class DepartmentService:
     async def list(self) -> list[Department]:
         return await self.repository.list_active()
 
-    async def create(self, data: DepartmentCreate) -> Department:
+    async def create(self, data: DepartmentCreate, actor=None) -> Department:
         if await self.repository.get_by_name(data.name):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Department already exists")
-        return await self.repository.add(Department(**data.model_dump()))
+        return await self.repository.add(Department(**data.model_dump()), actor=actor)

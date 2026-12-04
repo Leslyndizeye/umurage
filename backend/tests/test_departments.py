@@ -1,7 +1,7 @@
 import pytest
 
 from app.security.passwords import hash_password
-from app.security.rbac import ASSIGNED_STAFF, COMMISSIONER
+from app.security.rbac import ADMIN, ASSIGNED_STAFF
 from app.users.models import User
 
 
@@ -25,7 +25,7 @@ async def auth_token(client, db_session, role):
 
 @pytest.mark.asyncio
 async def test_admin_can_create_and_list_departments(client, db_session):
-    token = await auth_token(client, db_session, COMMISSIONER)
+    token = await auth_token(client, db_session, ADMIN)
     headers = {"Authorization": f"Bearer {token}"}
     created = await client.post(
         "/api/departments/",
@@ -36,7 +36,8 @@ async def test_admin_can_create_and_list_departments(client, db_session):
 
     listed = await client.get("/api/departments/", headers=headers)
     assert listed.status_code == 200
-    assert listed.json()[0]["name"] == "SAMPLE — Placeholder Department"
+    placeholder = next(row for row in listed.json() if row["code"] == "SAMPLE-PD")
+    assert placeholder["name"] == "SAMPLE — Placeholder Department"
 
 
 @pytest.mark.asyncio
