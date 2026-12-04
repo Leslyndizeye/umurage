@@ -111,7 +111,38 @@ pnpm build
 pnpm test:e2e
 ```
 
-## Production deployment: Vercel + Render
+## Production deployment: Vercel multi-service project
+
+The root [vercel.json](./vercel.json) configures two services in one Vercel
+project: `frontend` handles `/` and all non-API paths, while `backend` handles
+`/api/*`. The backend is publicly reachable only through the `/api/*` rewrite.
+The browser calls the same-origin `/api` path, so no service binding is needed:
+there are no server-to-server calls between the frontend and backend. Keep the
+backend endpoints protected by their existing authentication and authorization.
+
+1. In Vercel, import this repository and select the `main` branch.
+2. Set the Vercel project Root Directory to the repository root (`.`), not
+   `frontend`; Vercel must read the root `vercel.json`.
+3. Configure the backend service environment with `DATABASE_URL` (the Neon
+   pooled connection string), a unique high-entropy `SECRET_KEY`, and
+   `APP_ENV=production`. Keep database credentials and secrets out of the
+   frontend service and Git. The backend accepts Neon URLs and adapts them for
+   its `asyncpg` driver.
+4. Do not set `NEXT_PUBLIC_API_URL` in Vercel. Remove any existing value that
+   points to Render. With this unset, browser API requests use the Vercel
+   deployment's origin and the `/api/*` rewrite routes them to FastAPI.
+5. Deploy and check the frontend URL. Verify `/api/health` returns
+   `{"status":"ok"}` and then test sign-in and an authorized API request.
+6. Configure separate Production and Preview database environment values if
+   both environments are enabled. Do not point a public deployment at demo
+   accounts whose credentials are shared in the sample seed script.
+
+The existing Neon branches already have migrations applied; do not run
+migrations during Vercel's build. Vercel filesystem storage is ephemeral, so do
+not upload real or confidential documents. The R2 values in
+`backend/.env.example` are placeholders and do not enable durable storage.
+
+## Alternative production deployment: separate Vercel + Render
 
 UMURAGE is still a prototype. Hosting it does not mean that its workflows,
 permissions, departments, or content have been confirmed as official RRA

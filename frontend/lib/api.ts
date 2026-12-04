@@ -4,7 +4,10 @@ import { clearAccessToken, getAccessToken, saveAccessToken } from "@/features/au
 // Keep the browser and API on the same site in local development. The refresh
 // cookie is SameSite=Strict, so localhost -> 127.0.0.1 would omit it.
 function getApiUrl(): string {
-  const configured = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+  const configured = process.env.NEXT_PUBLIC_API_URL;
+  if (!configured) {
+    return typeof window === "undefined" ? "http://localhost:8000" : window.location.origin;
+  }
   const url = new URL(configured);
   if (typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(url.hostname)
     && ["localhost", "127.0.0.1"].includes(window.location.hostname)) {
