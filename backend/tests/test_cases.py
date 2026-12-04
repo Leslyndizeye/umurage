@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from sqlalchemy import select
 
 from app.audit.models import AuditLog
-from app.cases.models import CaseActivity, CaseAttachment, CaseRecord, CaseRelatedLink, CaseReview, LegalOpinionVersion
+from app.cases.models import CaseActivity, CaseAttachment, CaseParty, CaseRecord, CaseRelatedLink, CaseReview, LegalOpinionVersion
 from app.cases.router import _related_score, _text_similarity
 from app.cases.schemas import RelatedCaseQuery
 from app.security.passwords import hash_password
@@ -122,6 +122,42 @@ async def test_case_list_filters_are_scoped_and_include_assigned_officer_name(cl
     drafts = await client.get("/api/cases?status=DRAFT", headers=registrar_headers)
     assert drafts.status_code == 200, drafts.text
     assert any(item["id"] == unfinished.json()["id"] and item["status"] == "DRAFT" for item in drafts.json())
+
+
+@pytest.mark.asyncio
+async def test_case_list_accepts_reserved_sample_email_domain(client, db_session):
+    registrar = await make_user(db_session, "reserved-email-registrar@example.test", "ASSIGNED_STAFF")
+    headers = await token_for(client, registrar.email)
+    case = CaseRecord(
+        source="EXTERNAL",
+        request_type="SAMPLE - Request for Legal Opinion",
+        title="SAMPLE - Reserved email domain case",
+        description="SAMPLE - Fictional case for response serialization.",
+        legal_question="SAMPLE - Fictional legal question?",
+        email="sample.contact@example.test",
+        registrar_id=registrar.id,
+    )
+    db_session.add(case)
+    await db_session.commit()
+    db_session.add(
+        CaseParty(
+            case_id=case.id,
+            role="REQUESTING_PARTY",
+            name="SAMPLE Contact",
+            party_type="INDIVIDUAL",
+            contact_email="sample.contact@example.test",
+        )
+    )
+    await db_session.commit()
+
+    response = await client.get(
+        "/api/cases?source=EXTERNAL&state=DRAFT",
+        headers=headers,
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()[0]["email"] == "sample.contact@example.test"
+    assert response.json()[0]["affected_parties"][0]["contact_email"] == "sample.contact@example.test"
 
 
 @pytest.mark.asyncio

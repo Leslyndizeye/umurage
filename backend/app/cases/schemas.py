@@ -430,6 +430,8 @@ class CaseDocumentLinkResponse(CaseDocumentLinkInput):
 
 class CasePartyResponse(CasePartyInput):
     id: uuid.UUID
+    contact_email: str | None = None
+    model_config = ConfigDict(from_attributes=True)
 
 
 class CaseResponse(BaseModel):
@@ -447,7 +449,7 @@ class CaseResponse(BaseModel):
     submitter_name: str | None
     contact_person: str | None
     contact_person_position: str | None
-    email: EmailStr | None
+    email: str | None
     telephone: str | None
     address: str | None
     identification_reference: str | None
