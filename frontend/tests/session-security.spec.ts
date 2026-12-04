@@ -29,6 +29,14 @@ async function mockSession(page: import("@playwright/test").Page, state: { revok
   });
 }
 
+test("protected workspace pages are not cached", async ({ request }) => {
+  const response = await request.get("/dashboard");
+
+  expect(response.headers()["cache-control"]).toContain("no-store");
+  expect(response.headers().pragma).toBe("no-cache");
+  expect(response.headers().expires).toBe("0");
+});
+
 test("a new tab with no access token establishes its session through the refresh cookie", async ({ page }) => {
   let meCalls = 0;
   let refreshCalls = 0;

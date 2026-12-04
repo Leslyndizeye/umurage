@@ -1,5 +1,23 @@
 import type { NextConfig } from "next";
 
+const privateCacheHeaders = [
+  { key: "Cache-Control", value: "private, no-store, no-cache, max-age=0, must-revalidate" },
+  { key: "Pragma", value: "no-cache" },
+  { key: "Expires", value: "0" },
+];
+
+const protectedPagePatterns = [
+  "/dashboard/:path*",
+  "/cases/:path*",
+  "/departments/:path*",
+  "/admin/:path*",
+  "/legal/:path*",
+  "/approvals/:path*",
+  "/research/:path*",
+  "/documents/:path*",
+  "/users/:path*",
+];
+
 const nextConfig: NextConfig = {
   // Give each local dev port its own output directory. Multiple Next dev
   // servers sharing one directory can overwrite each other's manifests/chunks,
@@ -11,6 +29,12 @@ const nextConfig: NextConfig = {
       ? `.next-dev-${process.env.UMURAGE_E2E_PORT ?? process.env.PORT ?? "3000"}`
       : ".next"),
   reactStrictMode: true,
+  async headers() {
+    return protectedPagePatterns.map((source) => ({
+      source,
+      headers: privateCacheHeaders,
+    }));
+  },
 };
 
 export default nextConfig;
