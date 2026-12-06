@@ -9,7 +9,6 @@ from datetime import date, datetime, timezone
 from pathlib import Path, PurePosixPath
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
 from sqlalchemy import String, and_, func, not_, or_, select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +21,7 @@ from app.dependencies import get_current_user
 from app.legal_library.models import LibraryArticle, LibraryAuditEvent, LibraryDocument, LibraryImport, LibraryImportItem, LibraryRelation
 from app.legal_library.schemas import LibraryArticleInput, LibraryArticleResponse, LibraryArticleUpdate, LibraryDocumentResponse, LibraryDocumentUpdate, LibraryImportResponse, LibraryRelatedDocumentResponse, LibraryRelationInput, LibrarySearchResult, LibrarySearchResponse
 from app.users.models import User
+from app.storage import StorageConfigurationError, document_storage
 
 
 router = APIRouter(prefix="/legal-library", tags=["legal library"])
@@ -47,16 +47,6 @@ def _require_admin(user: User) -> None:
 def _require_library_access(user: User) -> None:
     if user.role not in LIBRARY_ROLES:
         raise HTTPException(status_code=403, detail="Legal Library access permission required")
-
-
-def _safe_storage_path(storage_key: str) -> Path:
-    if not re.fullmatch(r"[0-9a-f]{32}", storage_key):
-        raise HTTPException(status_code=404, detail="Library document is unavailable")
-    root = settings.legal_library_upload_dir.resolve()
-    path = (root / storage_key).resolve()
-    if path.parent != root:
-        raise HTTPException(status_code=404, detail="Library document is unavailable")
-    return path
 
 
 def _document_response(document: LibraryDocument, include_articles: bool = False, include_archived_articles: bool = False) -> LibraryDocumentResponse:
@@ -164,9 +154,10 @@ async def _record_pdf(
         return item, None
     extraction = await run_in_threadpool(extract_document, content, "application/pdf")
     storage_key = uuid.uuid4().hex
-    destination_dir = settings.legal_library_upload_dir
-    destination_dir.mkdir(parents=True, exist_ok=True)
-    _safe_storage_path(storage_key).write_bytes(content)
+    try:
+        await run_in_threadpool(document_storage.save_bytes, "legal_library", storage_key, content, "application/pdf")
+    except StorageConfigurationError:
+        raise HTTPException(status_code=503, detail="Document storage is temporarily unavailable.") from None
     document = LibraryDocument(
         title="",
         original_filename=clean_name,
@@ -468,13 +459,11 @@ async def library_document_file(document_id: uuid.UUID, download: bool = False, 
     document = await db.scalar(select(LibraryDocument).where(LibraryDocument.id == document_id))
     if document is None or document.is_archived:
         raise HTTPException(status_code=404, detail="Legal document not found")
-    path = _safe_storage_path(document.storage_key)
-    if not path.is_file():
+    if not await run_in_threadpool(document_storage.exists, "legal_library", document.storage_key):
         raise HTTPException(status_code=404, detail="Original PDF is unavailable")
     db.add(LibraryAuditEvent(actor_id=current_user.id, action="DOCUMENT_DOWNLOADED" if download else "DOCUMENT_OPENED", record_type="DOCUMENT", record_id=document.id, details={"download": download}))
     await db.commit()
-    disposition = "attachment" if download else "inline"
-    return FileResponse(path, media_type="application/pdf", filename=document.original_filename, content_disposition_type=disposition, headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+    return await document_storage.response("legal_library", document.storage_key, content_type="application/pdf", filename=document.original_filename, inline=not download)
 
 
 @router.post("/admin/import/pdf", response_model=LibraryImportResponse, status_code=201)
@@ -529,22 +518,11 @@ async def import_pdf(file: UploadFile = File(...), previous_version_id: uuid.UUI
             db.add(item)
         else:
             storage_key = uuid.uuid4().hex
-            destination_dir = settings.legal_library_upload_dir
-            destination_dir.mkdir(parents=True, exist_ok=True)
-            destination = _safe_storage_path(storage_key)
-
-            def copy_upload(stream, path):
-                stream.seek(0)
-                with path.open("wb") as output:
-                    while chunk := stream.read(1024 * 1024):
-                        output.write(chunk)
-
             try:
-                await run_in_threadpool(copy_upload, file.file, destination)
-            except Exception:
-                destination.unlink(missing_ok=True)
+                await run_in_threadpool(document_storage.save_stream, "legal_library", storage_key, file.file, "application/pdf")
+            except StorageConfigurationError:
                 await db.rollback()
-                raise HTTPException(status_code=500, detail="The original PDF could not be safely stored") from None
+                raise HTTPException(status_code=503, detail="The original PDF could not be stored safely.") from None
             document = LibraryDocument(
                 title="", original_filename=SAFE_FILENAME.sub("_", name)[:255], storage_key=storage_key,
                 content_type="application/pdf", size_bytes=size_bytes, sha256=digest,
@@ -673,12 +651,12 @@ async def retry_library_extraction(document_id: uuid.UUID, current_user: User = 
     document = await db.get(LibraryDocument, document_id)
     if document is None:
         raise HTTPException(status_code=404, detail="Legal document not found")
-    path = _safe_storage_path(document.storage_key)
-    if not path.is_file():
+    if not await run_in_threadpool(document_storage.exists, "legal_library", document.storage_key):
         raise HTTPException(status_code=404, detail="Original PDF is unavailable")
     if path.stat().st_size > MAX_SINGLE_PDF_BYTES:
         raise HTTPException(status_code=413, detail="Automatic extraction is limited to PDFs up to 25 MiB. The original file remains available for review.")
-    extraction = await run_in_threadpool(extract_document, path.read_bytes(), "application/pdf")
+    content = await run_in_threadpool(document_storage.read_bytes, "legal_library", document.storage_key)
+    extraction = await run_in_threadpool(extract_document, content, "application/pdf")
     document.extracted_text = extraction.text
     document.extraction_status = extraction.status
     document.extraction_method = extraction.method

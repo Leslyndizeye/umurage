@@ -1,0 +1,16 @@
+# Legal corpus and local upload copies are stored in R2, not shipped as app code.
+umurage_legal_corpus/
+umurage_rwanda_tax_laws.zip
+backend/private_uploads/
+
+# Never send local environment files; Vercel injects its configured variables.
+.env*
+**/.env*
+
+# Local build output and package caches.
+frontend/.next*/
+frontend/node_modules/
+backend/.venv/
+backend/venv/
+**/__pycache__/
+*.py[cod]

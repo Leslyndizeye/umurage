@@ -3,7 +3,7 @@ import asyncio
 from sqlalchemy import select
 
 from app.config import settings
-from app.database import AsyncSessionLocal
+from app.database import AsyncSessionLocal, engine
 from app.departments.models import Department
 from app.security.passwords import hash_password, verify_password
 from app.security.rbac import (
@@ -72,4 +72,12 @@ async def seed() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(seed())
+    async def main() -> None:
+        try:
+            await seed()
+        finally:
+            # Close pooled SSL connections before asyncio.run() tears down its
+            # Windows Proactor event loop.
+            await engine.dispose()
+
+    asyncio.run(main())

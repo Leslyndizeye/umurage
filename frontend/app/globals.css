@@ -554,7 +554,7 @@ body { background: #fafafb; color: #17191c; }
 .user-menu-item:hover:not(:disabled) { background: #f2f2f3; }
 .user-menu-item:disabled { cursor: wait; opacity: .55; }
 .user-menu-item-logout { color: #70413a; }
-.user-menu-item-logout:hover:not(:disabled) { background: #f7f2ef; }
+.user-menu-item-logout:hover:not(:disabled), .user-menu-item-logout:focus-visible { background: #6b3f2f; color: #fff; }
 .user-menu-dark { width: 100%; }
 .user-menu-dark .user-menu-trigger { border-color: rgb(255 255 255 / 8%); background: rgb(255 255 255 / 4%); }
 .user-menu-dark .user-menu-trigger:hover { border-color: rgb(255 255 255 / 12%); background: rgb(255 255 255 / 8%); }
@@ -569,7 +569,7 @@ body { background: #fafafb; color: #17191c; }
 .user-menu-dark .user-menu-panel .user-menu-separator { background: #e5e2de; }
 .user-menu-dark .user-menu-panel .user-menu-item, .user-menu-dark .user-menu-panel .user-menu-item-logout { color: #1e2428; }
 .user-menu-dark .user-menu-panel .user-menu-item:hover:not(:disabled) { background: #f2f2f3; }
-.user-menu-dark .user-menu-panel .user-menu-item-logout:hover:not(:disabled) { background: #f5f1ed; }
+.user-menu-dark .user-menu-panel .user-menu-item-logout:hover:not(:disabled), .user-menu-dark .user-menu-panel .user-menu-item-logout:focus-visible { background: #6b3f2f; color: #fff; }
 .app-main :focus-visible, .workspace-card:focus-visible { outline: 2px solid rgb(23 25 28 / 38%); outline-offset: 2px; }
 @keyframes user-menu-open { from { opacity: 0; transform: translateY(5px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes user-menu-close { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(4px) scale(.98); } }

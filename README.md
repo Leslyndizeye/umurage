@@ -131,8 +131,9 @@ backend endpoints protected by their existing authentication and authorization.
 4. Do not set `NEXT_PUBLIC_API_URL` in Vercel. Remove any existing value that
    points to Render. With this unset, browser API requests use the Vercel
    deployment's origin and the `/api/*` rewrite routes them to FastAPI.
-5. Deploy and check the frontend URL. Verify `/api/health` returns
-   `{"status":"ok"}` and then test sign-in and an authorized API request.
+5. Deploy and check the frontend URL. Verify API routing by requesting
+   `/api/auth/me` without credentials (expect `401` or `403`), then test
+   sign-in and an authorized API request.
 6. Configure separate Production and Preview database environment values if
    both environments are enabled. Do not point a public deployment at demo
    accounts whose credentials are shared in the sample seed script.

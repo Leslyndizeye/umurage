@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     case_upload_max_bytes: int = 10 * 1024 * 1024
     legal_library_upload_dir: Path = Path(__file__).resolve().parents[1] / "private_uploads" / "legal_library"
     signature_upload_dir: Path = Path(__file__).resolve().parents[1] / "private_uploads" / "signatures"
+    r2_access_key_id: str | None = None
+    r2_secret_access_key: str | None = None
+    r2_endpoint_url: str | None = None
+    r2_bucket_name: str | None = None
 
     @field_validator("database_url", "database_url_unpooled", mode="before")
     @classmethod

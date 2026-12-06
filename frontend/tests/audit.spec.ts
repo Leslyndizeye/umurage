@@ -89,6 +89,6 @@ test("Admin Audit Log searches, filters and pages through actions", async ({ pag
   await expect.poll(() => new URL(requestedUrl).searchParams.get("q")).toBe("UM-2026-SAMPLE-001");
   await page.getByLabel("Action type").selectOption("OPINION_SUBMITTED");
   await expect(page.getByRole("cell", { name: "OPINION_SUBMITTED" })).toBeVisible();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect.poll(() => new URL(requestedUrl).searchParams.get("page")).toBe("2");
 });

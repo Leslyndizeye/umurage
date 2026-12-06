@@ -22,7 +22,6 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [checking, setChecking] = useState(true);
   const [validationError, setValidationError] = useState("");
-  const [validatedPath, setValidatedPath] = useState("");
   const checkingRef = useRef(false);
   const lastValidatedAt = useRef(0);
   const pathnameRef = useRef(pathname);
@@ -35,14 +34,10 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
     checkingRef.current = true;
     setValidationError("");
     setChecking(true);
-    // Do not leave a restored or backgrounded protected view visible while its
-    // session is being checked again.
-    setUser(null);
     try {
       const current = await getCurrentUser();
       if (window.location.pathname !== targetPath) return;
       setUser(current);
-      setValidatedPath(targetPath);
       lastValidatedAt.current = Date.now();
       document.documentElement.style.visibility = "";
     } catch (error: unknown) {
@@ -57,12 +52,14 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
     } finally {
       checkingRef.current = false;
       setChecking(false);
-      if (window.location.pathname !== targetPath) void validateSession(true);
+      if (window.location.pathname !== targetPath) void validateSession();
     }
   }, [router]);
 
   useEffect(() => {
-    void validateSession(true);
+    // The first visit checks immediately. Later route changes use the normal
+    // throttle so navigation does not repeatedly blank the authenticated page.
+    void validateSession();
     const unsubscribe = subscribeToLogout(() => {
       clearAccessToken();
       setUser(null);
@@ -111,7 +108,7 @@ export function WorkspaceLayout({ children }: { children: React.ReactNode }) {
 
   if (validationError && !checking) return <main className="grid min-h-screen place-items-center bg-white p-6"><section className="w-full max-w-md rounded-3xl bg-[#f7f7f8] p-8 text-center"><h1 className="font-serif text-2xl text-[#17191c]">Workspace connection paused</h1><p role="alert" className="mt-3 text-sm leading-6 text-[#626b70]">{validationError}</p><button type="button" onClick={() => void validateSession(true)} className="mt-6 rounded-full bg-[#1a1614] px-5 py-3 text-sm text-white">Try again</button></section></main>;
 
-  if (!user || checking || validatedPath !== pathname) return <div className="app-frame app-frame-dashboard flex h-screen w-full overflow-hidden">
+  if (!user) return <div className="app-frame app-frame-dashboard flex h-screen w-full overflow-hidden">
     <aside aria-hidden="true" className="app-sidebar app-sidebar-dashboard hidden shrink-0 md:block" />
     <div className="app-main app-main-dashboard flex min-w-0 flex-1 flex-col">
       <header className="app-header flex min-h-[72px] items-center border-b border-gray-200 px-8"><span className="h-3 w-28 animate-pulse rounded bg-gray-100" /></header>

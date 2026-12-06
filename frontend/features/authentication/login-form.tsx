@@ -5,15 +5,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 
+import { ApiRequestError } from "@/lib/api";
 import { loginSchema, type LoginValues } from "@/lib/schemas";
 import { login } from "./auth-api";
 import { saveAccessToken } from "./auth-store";
 
 export function LoginForm() {
   const router = useRouter();
-  const [error, setError] = useState("");
+  const [toast, setToast] = useState<{ message: string; kind: "status" | "error" } | null>(null);
   const [showPassword, setShowPassword] = useState(false);
-  const [sessionNotice, setSessionNotice] = useState("");
   const [redirecting, setRedirecting] = useState(false);
   const submitStarted = useRef(false);
   const {
@@ -28,40 +28,52 @@ export function LoginForm() {
 
   useEffect(() => {
     const reason = new URLSearchParams(window.location.search).get("reason");
-    if (reason === "logged-out") setSessionNotice("You have been signed out.");
-    else if (reason === "session-expired") setSessionNotice("Your session has expired. Please sign in again.");
+    if (reason === "logged-out") setToast({ message: "You have been signed out.", kind: "status" });
+    else if (reason === "session-expired") setToast({ message: "Your session has expired. Please sign in again.", kind: "status" });
   }, []);
 
   useEffect(() => {
-    if (!error) return;
-    const timeout = window.setTimeout(() => setError(""), 5000);
+    if (!toast) return;
+    const timeout = window.setTimeout(() => setToast(null), 4500);
     return () => window.clearTimeout(timeout);
-  }, [error]);
+  }, [toast]);
+
+  useEffect(() => {
+    const message = [errors.email?.message, errors.password?.message].filter(Boolean).join(" ");
+    if (message) setToast({ message, kind: "error" });
+  }, [errors.email?.message, errors.password?.message]);
 
   async function onSubmit(values: LoginValues) {
     if (submitStarted.current) return;
     submitStarted.current = true;
-    setError("");
+    setToast(null);
     try {
       const result = await login(values);
       saveAccessToken(result.access_token);
       setRedirecting(true);
       router.replace("/dashboard");
-    } catch {
-      // Keep API and network details out of the public sign-in screen.
-      setError("We couldn't sign you in. Check your details or try again shortly.");
+    } catch (cause: unknown) {
+      if (cause instanceof ApiRequestError && cause.status === 401) {
+        setToast({ message: "Email or password is incorrect. Check your details and try again.", kind: "error" });
+      } else {
+        setToast({ message: "Sign-in is temporarily unavailable. Check your connection and try again shortly.", kind: "error" });
+      }
     } finally {
       submitStarted.current = false;
     }
   }
 
+  function onInvalidSubmit(formErrors: typeof errors) {
+    const message = [formErrors.email?.message, formErrors.password?.message].filter(Boolean).join(" ");
+    if (message) setToast({ message, kind: "error" });
+  }
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-      {sessionNotice && <p role="status" className="rounded-lg border border-[#e6e1d8] bg-[#faf8f3] px-3 py-2.5 text-sm text-[#3d4447]">{sessionNotice}</p>}
+    <form onSubmit={handleSubmit(onSubmit, onInvalidSubmit)} className="space-y-4">
       <div>
         <div className="mb-1 flex min-h-5 items-center justify-between gap-2">
           <label htmlFor="email" className="block text-[13px] font-semibold text-ink">Email</label>
-          {errors.email && <span id="email-error" role="alert" className="text-right text-[11px] leading-4 text-[#913f36]">{errors.email.message}</span>}
+          {errors.email && <span id="email-error" className="sr-only">{errors.email.message}</span>}
         </div>
         <input
           id="email"
@@ -77,7 +89,7 @@ export function LoginForm() {
       <div>
         <div className="mb-1 flex min-h-5 items-center justify-between gap-2">
           <label htmlFor="password" className="block text-[13px] font-semibold text-ink">Password</label>
-          {errors.password && <span id="password-error" role="alert" className="text-right text-[11px] leading-4 text-[#913f36]">{errors.password.message}</span>}
+          {errors.password && <span id="password-error" className="sr-only">{errors.password.message}</span>}
         </div>
         <div className="relative mt-1.5">
           <input
@@ -108,7 +120,7 @@ export function LoginForm() {
       >
         {redirecting ? "Opening your workspace…" : isSubmitting ? "Signing in…" : "Sign in"}
       </button>
-      {error && <p role="alert" aria-live="polite" className="fixed right-4 top-4 z-50 w-[min(380px,calc(100vw-2rem))] rounded-lg border border-[#edd3cf] bg-[#fcf3f1] px-4 py-3 text-sm text-[#813a34] shadow-lg">{error}</p>}
+      {toast && <p role={toast.kind === "error" ? "alert" : "status"} aria-live={toast.kind === "error" ? "assertive" : "polite"} className={`fixed right-4 top-4 z-[100] w-[min(380px,calc(100vw-2rem))] rounded-lg border px-4 py-3 text-sm shadow-lg ${toast.kind === "error" ? "border-[#edd3cf] bg-[#fcf3f1] text-[#813a34]" : "border-[#e6e1d8] bg-[#faf8f3] text-[#3d4447]"}`}>{toast.message}</p>}
     </form>
   );
 }

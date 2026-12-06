@@ -57,6 +57,51 @@ test("a new tab with no access token establishes its session through the refresh
   expect(refreshCalls).toBe(1);
 });
 
+test("refreshes an expired access token before checking the current user", async ({ page }) => {
+  const expiredToken = `e30.${Buffer.from(JSON.stringify({ exp: 1 })).toString("base64url")}.signature`;
+  const freshToken = `e30.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 900 })).toString("base64url")}.signature`;
+  let refreshCalls = 0;
+  let meCalls = 0;
+  let unauthorizedMeResponses = 0;
+
+  await page.route("**/api/**", (route) => route.fulfill({ json: {} }));
+  await page.route("**/api/auth/login", (route) => route.fulfill({
+    json: { access_token: expiredToken, token_type: "bearer", expires_in: 900 },
+  }));
+  await page.route("**/api/auth/refresh", (route) => {
+    refreshCalls += 1;
+    return route.fulfill({ json: { access_token: freshToken, token_type: "bearer", expires_in: 900 } });
+  });
+  await page.route("**/api/auth/me", (route) => {
+    meCalls += 1;
+    if (route.request().headers().authorization !== `Bearer ${freshToken}`) {
+      return route.fulfill({ status: 401, json: { detail: "Invalid or expired access token" } });
+    }
+    return route.fulfill({ json: user });
+  });
+  await page.route("**/api/dashboard/overview", (route) => route.fulfill({ json: {
+    role: user.role,
+    as_of: "2026-12-04T10:00:00Z",
+    metrics: { accessible_cases: 0, registered_by_me: 0, drafts_by_me: 0, assigned_to_me: 0, supervised_by_me: 0, total_users: 1 },
+    status_counts: {},
+    workflow_counts: {},
+    recent_cases: [],
+  } }));
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname === "/api/auth/me" && response.status() === 401) unauthorizedMeResponses += 1;
+  });
+
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(user.email);
+  await page.getByLabel("Password", { exact: true }).fill("sample-test-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  expect(refreshCalls).toBe(1);
+  expect(meCalls).toBe(1);
+  expect(unauthorizedMeResponses).toBe(0);
+});
+
 test("simultaneous expired API requests share one refresh and retry", async ({ page }) => {
   let refreshCalls = 0;
   const firstAttempt = new Set<string>();

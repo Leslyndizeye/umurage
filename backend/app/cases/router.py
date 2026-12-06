@@ -9,7 +9,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy import exists, func, literal_column, or_, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
@@ -28,6 +27,7 @@ from app.cases.models import CaseActivity, CaseAttachment, CaseDocumentLink, Cas
 from app.cases.schemas import ApprovalActionInput, AssignmentInput, AttachmentResponse, CaseDocumentLinkInput, CaseDocumentLinkUpdate, CaseInput, CaseResponse, CaseReviewResponse, HistoricalCaseImportInput, LegalOpinionInput, LegalOpinionResponse, LegalSourceInput, LegalSourceResponse, RelatedCaseQuery
 from app.legal_library.models import LibraryArticle, LibraryDocument
 from app.audit.service import write_audit
+from app.storage import StorageConfigurationError, document_storage
 
 router = APIRouter(prefix="/cases", tags=["case management"])
 admin_cases_router = APIRouter(prefix="/admin/cases", tags=["admin case management"])
@@ -74,17 +74,6 @@ def require_case_role(user: User) -> None:
 def require_access(case: CaseRecord, user: User) -> None:
     if not can_access(case, user):
         raise HTTPException(status_code=404, detail="Case not found")
-
-
-def private_document_path(storage_key: str) -> Path:
-    """Resolve only opaque UUID keys beneath the configured private storage root."""
-    if not re.fullmatch(r"[0-9a-f]{32}", storage_key):
-        raise HTTPException(status_code=404, detail="Document file is unavailable")
-    root = settings.case_upload_dir.resolve()
-    path = (root / storage_key).resolve()
-    if path.parent != root:
-        raise HTTPException(status_code=404, detail="Document file is unavailable")
-    return path
 
 
 def _tokens(value: str | None) -> set[str]:
@@ -405,8 +394,7 @@ async def import_historical_case(metadata: str = Form(...), files: list[UploadFi
         activities=[],
         correspondence=[],
     )
-    written_paths: list[Path] = []
-    settings.case_upload_dir.mkdir(parents=True, exist_ok=True)
+    written_storage_keys: list[str] = []
     try:
         db.add(case)
         await db.flush()
@@ -414,9 +402,8 @@ async def import_historical_case(metadata: str = Form(...), files: list[UploadFi
             db.add(CaseLegalSource(case_id=case.id, law_or_regulation=item.law_or_regulation, article=item.article, description=item.description, reference_type="LEGISLATION", manually_added=True, additional_notes="Historical citation transcribed from source materials; not verified against the central Legal Library."))
         for file, safe_name, contents, extraction in validated:
             storage_key = uuid.uuid4().hex
-            path = settings.case_upload_dir / storage_key
-            path.write_bytes(contents)
-            written_paths.append(path)
+            await run_in_threadpool(document_storage.save_bytes, "case", storage_key, contents, "application/pdf" if safe_name.lower().endswith(".pdf") else DOCX_MIME)
+            written_storage_keys.append(storage_key)
             document = details[file.filename or ""]
             case.attachments.append(CaseAttachment(
                 original_filename=safe_name,
@@ -439,13 +426,13 @@ async def import_historical_case(metadata: str = Form(...), files: list[UploadFi
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
-        for path in written_paths:
-            path.unlink(missing_ok=True)
+        for storage_key in written_storage_keys:
+            await run_in_threadpool(document_storage.delete, "case", storage_key)
         raise HTTPException(status_code=409, detail="This historical case or one of its documents conflicts with an existing record.") from exc
     except Exception:
         await db.rollback()
-        for path in written_paths:
-            path.unlink(missing_ok=True)
+        for storage_key in written_storage_keys:
+            await run_in_threadpool(document_storage.delete, "case", storage_key)
         raise
     return await get_case(db, case.id)
 
@@ -737,7 +724,7 @@ async def permanently_delete_case(case_id: uuid.UUID, current_user: User = Depen
     if case is None:
         raise HTTPException(status_code=404, detail="Case not found")
 
-    file_paths = [private_document_path(attachment.storage_key) for attachment in case.attachments]
+    stored_documents = [attachment.storage_key for attachment in case.attachments]
     continuation_ids = (
         await db.execute(
             select(CaseRecord.id).where(CaseRecord.continuation_of_case_id == case.id)
@@ -790,8 +777,8 @@ async def permanently_delete_case(case_id: uuid.UUID, current_user: User = Depen
     await db.commit()
 
     try:
-        for path in file_paths:
-            await run_in_threadpool(path.unlink, missing_ok=True)
+        for storage_key in stored_documents:
+            await run_in_threadpool(document_storage.delete, "case", storage_key)
     except OSError as exc:
         logger.exception("Case %s was deleted but attachment cleanup failed", case.id)
         raise HTTPException(
@@ -941,17 +928,15 @@ async def record_approval_action(case_id: uuid.UUID, data: ApprovalActionInput, 
         signature = await db.get(UserSignature, current_user.id)
         if signature is None:
             raise HTTPException(status_code=409, detail="Save your signature before signing this document.")
-        signature_file = settings.signature_upload_dir / signature.storage_key
-        if not signature_file.is_file():
+        if not await run_in_threadpool(document_storage.exists, "signature", signature.storage_key):
             raise HTTPException(status_code=409, detail="Your saved signature file is unavailable. Replace it before signing.")
         signed_at = datetime.now(timezone.utc)
-        signed_bytes = signed_opinion_html(case, latest, current_user, signature, signature_file.read_bytes(), signed_at)
+        signature_bytes = await run_in_threadpool(document_storage.read_bytes, "signature", signature.storage_key)
+        signed_bytes = signed_opinion_html(case, latest, current_user, signature, signature_bytes, signed_at)
         document_hash = hashlib.sha256(signed_bytes).hexdigest()
         signature_version = signature.version
         storage_key = uuid.uuid4().hex
-        settings.case_upload_dir.mkdir(parents=True, exist_ok=True)
-        signed_path = settings.case_upload_dir / storage_key
-        signed_path.write_bytes(signed_bytes)
+        await run_in_threadpool(document_storage.save_bytes, "case", storage_key, signed_bytes, "text/html; charset=utf-8")
         filename = SAFE_FILENAME.sub("_", case.title).strip(" ._")[:120] or "case"
         signed_attachment = CaseAttachment(
             case_id=case.id,
@@ -989,7 +974,7 @@ async def record_approval_action(case_id: uuid.UUID, data: ApprovalActionInput, 
     except Exception:
         await db.rollback()
         if signed_attachment is not None:
-            (settings.case_upload_dir / signed_attachment.storage_key).unlink(missing_ok=True)
+            await run_in_threadpool(document_storage.delete, "case", signed_attachment.storage_key)
         raise
     return await get_case(db, case.id)
 
@@ -1109,14 +1094,12 @@ async def _save_document_batch(case_id: uuid.UUID, files: list[UploadFile], desc
     names = {name for _, name, _, _ in validated}
     result = await db.execute(select(CaseAttachment.original_filename, func.max(CaseAttachment.version_number)).where(CaseAttachment.case_id == case.id, CaseAttachment.original_filename.in_(names)).group_by(CaseAttachment.original_filename))
     versions = {name: max_version for name, max_version in result.all()}
-    written_paths: list[Path] = []
-    settings.case_upload_dir.mkdir(parents=True, exist_ok=True)
+    written_storage_keys: list[str] = []
     try:
         for file, safe_name, contents, extraction in validated:
             storage_key = uuid.uuid4().hex
-            destination = settings.case_upload_dir / storage_key
-            destination.write_bytes(contents)
-            written_paths.append(destination)
+            await run_in_threadpool(document_storage.save_bytes, "case", storage_key, contents, file.content_type or "application/octet-stream")
+            written_storage_keys.append(storage_key)
             version = versions.get(safe_name, 0) + 1
             versions[safe_name] = version
             db.add(CaseAttachment(case_id=case.id, original_filename=safe_name, storage_key=storage_key, content_type=file.content_type or "application/octet-stream", size_bytes=len(contents), description=description[:1000] or None, document_category=document_category, document_date=parsed_document_date, source_party=(source_party or "").strip()[:240] or None, version_number=version, uploaded_by_id=current_user.id, extraction_status=extraction.status, extracted_text=extraction.text, extraction_method=extraction.method, extraction_error=extraction.error, extraction_attempted_at=datetime.now(timezone.utc)))
@@ -1124,8 +1107,8 @@ async def _save_document_batch(case_id: uuid.UUID, files: list[UploadFile], desc
         await db.commit()
     except Exception:
         await db.rollback()
-        for path in written_paths:
-            path.unlink(missing_ok=True)
+        for storage_key in written_storage_keys:
+            await run_in_threadpool(document_storage.delete, "case", storage_key)
         raise
     return await get_case(db, case.id)
 
@@ -1141,10 +1124,10 @@ async def retry_document_extraction(case_id: uuid.UUID, document_id: uuid.UUID, 
     attachment = result.scalar_one_or_none()
     if attachment is None:
         raise HTTPException(status_code=404, detail="Document not found")
-    path = private_document_path(attachment.storage_key)
-    if not path.is_file() or path.stat().st_size > settings.case_upload_max_bytes:
+    if attachment.size_bytes > settings.case_upload_max_bytes or not await run_in_threadpool(document_storage.exists, "case", attachment.storage_key):
         raise HTTPException(status_code=404, detail="Document file is unavailable")
-    extraction = await run_in_threadpool(extract_document, path.read_bytes(), attachment.content_type)
+    content = await run_in_threadpool(document_storage.read_bytes, "case", attachment.storage_key)
+    extraction = await run_in_threadpool(extract_document, content, attachment.content_type)
     attachment.extraction_status = extraction.status
     attachment.extracted_text = extraction.text
     attachment.extraction_method = extraction.method
@@ -1218,12 +1201,11 @@ async def download_document(case_id: uuid.UUID, document_id: uuid.UUID, current_
     attachment = result.scalar_one_or_none()
     if attachment is None:
         raise HTTPException(status_code=404, detail="Document not found")
-    path = private_document_path(attachment.storage_key)
-    if not path.is_file():
+    if not await run_in_threadpool(document_storage.exists, "case", attachment.storage_key):
         raise HTTPException(status_code=404, detail="Document file is unavailable")
     write_audit(db, actor=current_user, action_type="CASE_DOCUMENT_DOWNLOADED", entity_type="Case", entity_id=case.id, entity_reference=case.reference or case.title, details={"filename": attachment.original_filename})
     await db.commit()
-    return FileResponse(path, media_type=attachment.content_type, filename=attachment.original_filename, headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+    return await document_storage.response("case", attachment.storage_key, content_type=attachment.content_type, filename=attachment.original_filename)
 
 
 @router.delete("/{case_id}/documents/{document_id}", status_code=204)
@@ -1235,7 +1217,6 @@ async def delete_document(case_id: uuid.UUID, document_id: uuid.UUID, current_us
     attachment = result.scalar_one_or_none()
     if attachment is None:
         raise HTTPException(status_code=404, detail="Document not found")
-    path = private_document_path(attachment.storage_key)
     await db.delete(attachment)
     await db.commit()
-    path.unlink(missing_ok=True)
+    await run_in_threadpool(document_storage.delete, "case", attachment.storage_key)

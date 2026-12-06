@@ -1,11 +1,9 @@
 import hashlib
-import re
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +20,7 @@ from app.cases.models import UserSignature
 from app.audit.service import write_audit
 from app.users.repository import UserRepository
 from app.users.schemas import UserResponse
+from app.storage import StorageConfigurationError, document_storage
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -107,16 +106,6 @@ def require_commissioner_general(user) -> None:
         raise HTTPException(status_code=403, detail="Only the Commissioner General can manage a saved signing signature.")
 
 
-def signature_path(storage_key: str) -> Path:
-    if not re.fullmatch(r"[0-9a-f]{32}[.](png|jpg)", storage_key):
-        raise HTTPException(status_code=404, detail="Saved signature is unavailable.")
-    root = settings.signature_upload_dir.resolve()
-    path = (root / storage_key).resolve()
-    if path.parent != root:
-        raise HTTPException(status_code=404, detail="Saved signature is unavailable.")
-    return path
-
-
 @router.get("/me/signature")
 async def signature_status(current_user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     require_commissioner_general(current_user)
@@ -130,10 +119,10 @@ async def signature_image(current_user=Depends(get_current_user), db: AsyncSessi
     signature = await db.get(UserSignature, current_user.id)
     if signature is None:
         raise HTTPException(status_code=404, detail="No saved signature is configured.")
-    path = signature_path(signature.storage_key)
-    if not path.is_file():
+    from starlette.concurrency import run_in_threadpool
+    if not await run_in_threadpool(document_storage.exists, "signature", signature.storage_key):
         raise HTTPException(status_code=404, detail="Saved signature is unavailable.")
-    return FileResponse(path, media_type=signature.content_type, headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; img-src 'self' data:"})
+    return await document_storage.response("signature", signature.storage_key, content_type=signature.content_type, inline=True, headers={"Content-Security-Policy": "default-src 'none'; img-src 'self' data:"})
 
 
 @router.put("/me/signature")
@@ -172,12 +161,14 @@ async def save_signature(file: UploadFile = File(...), current_user=Depends(get_
     if not width or not height or width > 5000 or height > 5000:
         raise HTTPException(status_code=422, detail="Signature image dimensions must be between 1 and 5,000 pixels.")
 
-    settings.signature_upload_dir.mkdir(parents=True, exist_ok=True)
     previous = await db.get(UserSignature, current_user.id)
+    previous_storage_key = previous.storage_key if previous is not None else None
     storage_key = f"{uuid.uuid4().hex}.{extension}"
-    destination = signature_path(storage_key)
-    destination.write_bytes(content)
-    previous_path = signature_path(previous.storage_key) if previous is not None else None
+    from starlette.concurrency import run_in_threadpool
+    try:
+        await run_in_threadpool(document_storage.save_bytes, "signature", storage_key, content, content_type)
+    except StorageConfigurationError:
+        raise HTTPException(status_code=503, detail="Signature storage is temporarily unavailable.") from None
     try:
         if previous is None:
             signature = UserSignature(user_id=current_user.id, storage_key=storage_key, content_type=content_type, sha256=hashlib.sha256(content).hexdigest(), version=1)
@@ -190,12 +181,17 @@ async def save_signature(file: UploadFile = File(...), current_user=Depends(get_
             previous.updated_at = datetime.now(timezone.utc)
         write_audit(db, actor=current_user, action_type="SIGNATURE_SAVED" if previous is None else "SIGNATURE_REPLACED", entity_type="User", entity_id=current_user.id, entity_reference=current_user.email, details={"signature_version": 1 if previous is None else previous.version})
         await db.commit()
-        if previous_path is not None and previous_path != destination:
-            previous_path.unlink(missing_ok=True)
     except Exception:
         await db.rollback()
-        destination.unlink(missing_ok=True)
+        await run_in_threadpool(document_storage.delete, "signature", storage_key)
         raise
+    if previous_storage_key and previous_storage_key != storage_key:
+        try:
+            await run_in_threadpool(document_storage.delete, "signature", previous_storage_key)
+        except StorageConfigurationError:
+            # The database now points at the new valid signature. Leave the old
+            # object orphaned for a later cleanup rather than breaking signing.
+            pass
     return await signature_status(current_user, db)
 
 
@@ -205,9 +201,9 @@ async def remove_signature(current_user=Depends(get_current_user), db: AsyncSess
     signature = await db.get(UserSignature, current_user.id)
     if signature is None:
         return Response(status_code=status.HTTP_204_NO_CONTENT)
-    path = signature_path(signature.storage_key)
     await db.delete(signature)
     write_audit(db, actor=current_user, action_type="SIGNATURE_REMOVED", entity_type="User", entity_id=current_user.id, entity_reference=current_user.email, details={"signature_version": signature.version})
     await db.commit()
-    path.unlink(missing_ok=True)
+    from starlette.concurrency import run_in_threadpool
+    await run_in_threadpool(document_storage.delete, "signature", signature.storage_key)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

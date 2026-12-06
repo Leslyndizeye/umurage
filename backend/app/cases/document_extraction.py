@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import zipfile
 from dataclasses import dataclass
+from pathlib import Path
 from xml.etree import ElementTree
 
 
@@ -48,6 +49,16 @@ def extract_document(content: bytes, content_type: str) -> ExtractionResult:
         return _failed("The document could not be read safely. You can retry extraction later.")
 
 
+def extract_document_path(path: "Path", content_type: str) -> ExtractionResult:
+    """Extract a local document without first loading the complete file into RAM."""
+    try:
+        if content_type == "application/pdf":
+            return _extract_pdf(path)
+        return _failed("Path-based extraction is available for PDF documents only.")
+    except Exception:
+        return _failed("The document could not be read safely. You can retry extraction later.")
+
+
 def is_valid_docx(content: bytes) -> bool:
     try:
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
@@ -77,10 +88,11 @@ def _ocr_language() -> str:
     return configured if re.fullmatch(r"[A-Za-z0-9_+]{1,80}", configured) else "eng"
 
 
-def _extract_pdf(content: bytes) -> ExtractionResult:
+def _extract_pdf(content: bytes | "Path") -> ExtractionResult:
     from pypdf import PdfReader
 
-    reader = PdfReader(io.BytesIO(content), strict=False)
+    path_source = isinstance(content, Path)
+    reader = PdfReader(str(content) if path_source else io.BytesIO(content), strict=False)
     if reader.is_encrypted:
         return _failed("This PDF is password-protected and cannot be indexed.")
     if not 1 <= len(reader.pages) <= MAX_PDF_PAGES:
@@ -102,7 +114,7 @@ def _extract_pdf(content: bytes) -> ExtractionResult:
                 except ImportError:
                     return _failed("Scanned PDF text needs the optional PDF OCR package. Install the backend OCR extra and retry extraction.")
                 if ocr_document is None:
-                    ocr_document = pdfium.PdfDocument(content)
+                    ocr_document = pdfium.PdfDocument(str(content) if path_source else content)
                 ocr_pages += 1
                 if ocr_pages > MAX_OCR_PAGES:
                     return _failed(f"OCR is limited to {MAX_OCR_PAGES} scanned pages per PDF.")

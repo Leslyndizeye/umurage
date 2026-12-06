@@ -5,20 +5,39 @@ import { clearAccessToken, getAccessToken, saveAccessToken } from "@/features/au
 // cookie is SameSite=Strict, so localhost -> 127.0.0.1 would omit it.
 function getApiUrl(): string {
   const configured = process.env.NEXT_PUBLIC_API_URL;
-  if (!configured) {
-    return typeof window === "undefined" ? "http://localhost:8000" : window.location.origin;
-  }
-  const url = new URL(configured);
-  if (typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(url.hostname)
-    && ["localhost", "127.0.0.1"].includes(window.location.hostname)) {
-    url.hostname = window.location.hostname;
-  }
-  return url.origin;
+  // In browsers, always use the current site. next.config.ts proxies /api to
+  // NEXT_PUBLIC_API_URL, avoiding cross-site CORS and cookie restrictions.
+  if (typeof window !== "undefined") return window.location.origin;
+  if (!configured) return "http://localhost:8000";
+  return new URL(configured).origin;
 }
 
 let redirectingToLogin = false;
 type RefreshResult = { kind: "refreshed"; token: string } | { kind: "expired" } | { kind: "unavailable" };
 let refreshInFlight: Promise<RefreshResult> | null = null;
+const ACCESS_TOKEN_REFRESH_SKEW_MS = 30_000;
+
+/**
+ * Read only the expiry claim so the browser can refresh shortly before an
+ * access token expires. The server remains responsible for validating tokens.
+ */
+function accessTokenNeedsRefresh(token: string): boolean {
+  try {
+    const payloadPart = token.split(".")[1];
+    if (!payloadPart) return false;
+    const base64 = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    const payload = JSON.parse(new TextDecoder().decode(bytes)) as { exp?: unknown };
+    return typeof payload.exp === "number"
+      && payload.exp * 1000 <= Date.now() + ACCESS_TOKEN_REFRESH_SKEW_MS;
+  } catch {
+    // Do not trust or reject a token based on client-side parsing. An invalid
+    // token will still be rejected by the API and handled by the normal flow.
+    return false;
+  }
+}
 
 export class SessionExpiredError extends Error {
   constructor() {
@@ -31,6 +50,13 @@ export class SessionRefreshUnavailableError extends Error {
   constructor() {
     super("The session could not be checked because the authentication service is unavailable.");
     this.name = "SessionRefreshUnavailableError";
+  }
+}
+
+export class ApiRequestError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+    this.name = "ApiRequestError";
   }
 }
 
@@ -122,6 +148,18 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
     token = refresh.token;
   }
 
+  // Avoid sending a token that is already expired (or about to expire), which
+  // otherwise creates a visible 401 in DevTools before the retry succeeds.
+  if (!isLoginRequest && typeof window !== "undefined" && token && accessTokenNeedsRefresh(token)) {
+    const refresh = await refreshAccessToken();
+    if (refresh.kind === "expired") {
+      expireSession();
+      throw new SessionExpiredError();
+    }
+    if (refresh.kind === "unavailable") throw new SessionRefreshUnavailableError();
+    token = refresh.token;
+  }
+
   let response = await sendRequest(path, options, token);
   if (isLoginRequest && response.ok) redirectingToLogin = false;
 
@@ -175,7 +213,7 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
         if (issues.length) detail = issues.join("; ");
       } else if (typeof body.message === "string") detail = body.message;
     } catch {}
-    throw new Error(detail);
+    throw new ApiRequestError(detail, response.status);
   }
 
   if (response.status === 204) return undefined as T;
