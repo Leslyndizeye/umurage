@@ -4,8 +4,8 @@ import rraLogo from "@/src/images/rra-logo.png";
 
 export default function LoginPage() {
   return (
-    <main className="min-h-[100svh] bg-[#e8e5e1] px-4 py-3 text-[#172126] sm:px-8 sm:py-4 lg:grid lg:place-items-center">
-      <section className="mx-auto grid min-h-[min(680px,calc(100svh-2rem))] w-full max-w-[1440px] overflow-hidden rounded-[22px] bg-white shadow-[0_24px_64px_rgba(31,25,21,.18)] lg:h-[90svh] lg:min-h-0 lg:w-[90vw] lg:max-w-none lg:grid-cols-[1.03fr_.97fr]">
+    <main className="min-h-[100svh] bg-[#e8e5e1] px-4 py-3 text-[#172126] sm:px-8 sm:py-4 lg:grid lg:place-items-center lg:py-0">
+      <section className="mx-auto grid min-h-[min(680px,calc(100svh-2rem))] w-full max-w-[1440px] overflow-hidden rounded-[22px] bg-white shadow-[0_24px_64px_rgba(31,25,21,.18)] lg:h-auto lg:min-h-[100svh] lg:w-[80vw] lg:max-w-none lg:grid-cols-[1.03fr_.97fr]">
         <aside className="relative isolate flex min-h-[390px] flex-col overflow-hidden bg-[#241f1d] px-7 py-7 text-white sm:min-h-[500px] sm:px-10 sm:py-8 lg:min-h-0 lg:px-[clamp(2.5rem,5vw,5rem)]">
           <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-[45%] -z-10 aspect-square w-[min(64vw,460px)] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/[.09] before:absolute before:inset-[13%] before:rounded-full before:border before:border-white/[.07] after:absolute after:inset-[27%] after:rounded-full after:border after:border-white/[.06]" />
           <p className="text-[11px] font-medium tracking-[.18em] text-white/60 sm:text-xs">REPUBLIC OF RWANDA <span className="px-2 text-white/30">/</span> UMURAGE</p>
