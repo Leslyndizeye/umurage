@@ -69,7 +69,7 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit, onInvalidSubmit)} className="space-y-4">
+    <form onSubmit={handleSubmit(onSubmit, onInvalidSubmit)} className="space-y-4 lg:relative lg:left-1/2 lg:w-[calc(100%+2.5rem)] lg:-translate-x-1/2">
       <div>
         <div className="mb-1 flex min-h-5 items-center justify-between gap-2">
           <label htmlFor="email" className="block text-[13px] font-semibold text-ink">Email</label>
